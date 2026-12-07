@@ -1,19 +1,16 @@
+import { MAX_PLAYERS } from './constants';
+
 export interface PlayerStat {
   wins: number;
   gamesPlayed: number;
 }
 
-export type PlayerStatsMap = [PlayerStat, PlayerStat, PlayerStat, PlayerStat];
+export type PlayerStatsMap = PlayerStat[];
 
 const STORAGE_KEY = 'ludo3d_player_stats_v1';
 
 export function createEmptyStats(): PlayerStatsMap {
-  return [
-    { wins: 0, gamesPlayed: 0 },
-    { wins: 0, gamesPlayed: 0 },
-    { wins: 0, gamesPlayed: 0 },
-    { wins: 0, gamesPlayed: 0 },
-  ];
+  return Array.from({ length: MAX_PLAYERS }, () => ({ wins: 0, gamesPlayed: 0 }));
 }
 
 function sanitizeCount(value: unknown): number {
@@ -28,13 +25,13 @@ export function loadStats(): PlayerStatsMap {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return empty;
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length !== 4) return empty;
-    return [0, 1, 2, 3].map((idx) => {
+    if (!Array.isArray(parsed)) return empty;
+    return Array.from({ length: MAX_PLAYERS }, (_, idx) => {
       const entry = parsed[idx] as Partial<PlayerStat> | null | undefined;
       const wins = sanitizeCount(entry?.wins);
       const gamesPlayed = Math.max(wins, sanitizeCount(entry?.gamesPlayed));
       return { wins, gamesPlayed };
-    }) as PlayerStatsMap;
+    });
   } catch {
     return empty;
   }
@@ -51,10 +48,13 @@ export function saveStats(stats: PlayerStatsMap): void {
 export function recordGameWin(
   stats: PlayerStatsMap,
   winnerIndex: number,
-  activePlayers: [boolean, boolean, boolean, boolean] = [true, true, true, true],
+  activePlayers: boolean[] = Array.from({ length: MAX_PLAYERS }, () => true),
 ): PlayerStatsMap {
-  return stats.map((entry, idx) => ({
-    wins: idx === winnerIndex ? entry.wins + 1 : entry.wins,
-    gamesPlayed: activePlayers[idx] ? entry.gamesPlayed + 1 : entry.gamesPlayed,
-  })) as PlayerStatsMap;
+  return Array.from({ length: MAX_PLAYERS }, (_, idx) => {
+    const entry = stats[idx] ?? { wins: 0, gamesPlayed: 0 };
+    return {
+      wins: idx === winnerIndex ? entry.wins + 1 : entry.wins,
+      gamesPlayed: activePlayers[idx] ? entry.gamesPlayed + 1 : entry.gamesPlayed,
+    };
+  });
 }

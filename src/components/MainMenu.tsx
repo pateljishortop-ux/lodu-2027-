@@ -2,25 +2,31 @@ import {
   BarChart3,
   BookOpen,
   Bot,
-  Crown,
   Dices,
+  Film,
+  Flag,
   Gamepad2,
-  Hammer,
+  HelpCircle,
   Play,
   Settings,
+  Trees,
   TrendingUp,
   Trophy,
   UserPlus,
-  Users,
   Volume2,
   VolumeX,
-  Zap,
 } from 'lucide-react';
+import { CountryFlag } from './CountryFlag';
+import { DailyBonusButton } from './DailyRewardModal';
 import { RippleButton } from './MaterialPrimitives';
-import { CSSCOL, NAMES } from '../game/constants';
+import { PWAInstallButton, ShareWebLinkButton } from './PWAControls';
+import { NAMES } from '../game/constants';
+import { CountryCode } from '../game/countryFlags';
+import { DailyRewardState } from '../game/dailyRewards';
 import { PlayerStatsMap } from '../game/stats';
+import { getBoardTheme } from '../game/themes';
 
-export type HubGame = 'ludo' | 'snakes' | 'chess' | 'temple' | 'smash';
+export type HubGame = 'ludo' | 'snakes';
 
 interface MainMenuProps {
   accent: string;
@@ -31,10 +37,21 @@ interface MainMenuProps {
   onPlayPrimary: () => void;
   onPlaySecondary: () => void;
   onPlayAuto: () => void;
+  onOpenTournament: () => void;
+  onOpenReplay: () => void;
+  replayMoveCount: number;
   onOpenSettings: () => void;
+  onOpenFlags: () => void;
+  onOpenThemes: () => void;
   onOpenHighScore: () => void;
   onOpenRules: () => void;
+  onOpenGuide: () => void;
+  onOpenDailyRewards: () => void;
   onToggleSound: () => void;
+  playerFlags: CountryCode[];
+  showPlayerFlags: boolean;
+  activeThemeId: string;
+  rewardState: DailyRewardState;
 }
 
 const GAME_META: Record<
@@ -49,52 +66,25 @@ const GAME_META: Record<
 > = {
   ludo: {
     title: '3D LUDO',
-    subtitle: 'Isometric Board · 70 Characters · Pass & Play',
+    subtitle: '2P to 10P Multiplayer · Scenic 3D Trees · 20 Themes',
     playLabel: 'Play Ludo',
-    highlightTitle: 'Four Vibrant Squads Ready',
+    highlightTitle: 'Up to 10 Players & Scenic Garden',
     highlightDesc:
-      '16 random 3D characters drafted every match across glossy rounded tokens with soft shadows and tactile dice rolls.',
+      'Play 2P, 4P, 6P, 8P or 10P with live perimeter docks, 3D trees & flowers around the board, and 20 colorful High-CPM country themes.',
   },
   snakes: {
     title: 'साँप-सीढ़ी 3D',
-    subtitle: '1–100 3D Board · Snakes & Ladders · Pass & Play',
+    subtitle: '1–100 3D Board · Up to 10 Players · 20 Themes',
     playLabel: 'Play Saap-Seedhi',
     highlightTitle: 'Climb Ladders, Dodge Snakes',
     highlightDesc:
-      'Classic 1–100 Snakes & Ladders board in full 3D with sculpted wooden ladders, glossy 3D snakes, and extra 6-roll turns.',
-  },
-  chess: {
-    title: '3D CHESS',
-    subtitle: 'Full Legal Rules · Smart AI · 2P Pass & Play',
-    playLabel: 'Play vs AI',
-    highlightTitle: 'Grandmaster 3D Board',
-    highlightDesc:
-      'Sculpted Staunton-style 3D pieces with check detection, castling, en passant, undo support, and smart AI opponent.',
-  },
-  temple: {
-    title: 'TEMPLE RUN 3D',
-    subtitle: '3-Lane Endless Runner · Jump & Slide · Coins',
-    playLabel: 'Start Run',
-    highlightTitle: 'Ancient Jungle Escape',
-    highlightDesc:
-      'Sprint down the temple stone causeway, leap low traps, slide under stone arches, and collect gold coins & ruby gems.',
-  },
-  smash: {
-    title: 'CORNER SMASH',
-    subtitle: 'Mario-Style 3D Puzzle · 4 Corner Totems · 5 Levels',
-    playLabel: 'Play Puzzle',
-    highlightTitle: 'Smash All 4 Corners',
-    highlightDesc:
-      'Roam the 3D puzzle arena, crack mystery ? crates, stomp patrolling chompers, and shatter all 4 corner totems.',
+      'Classic 1–100 Snakes & Ladders board in full 3D for 2P–10P squads, surrounded by swaying trees, wooden ladders, and 3D snakes.',
   },
 };
 
 const HUB_GAMES: Array<{ id: HubGame; label: string; Icon: typeof Dices }> = [
   { id: 'ludo', label: '3D Ludo', Icon: Dices },
   { id: 'snakes', label: 'साँप-सीढ़ी', Icon: TrendingUp },
-  { id: 'chess', label: '3D Chess', Icon: Crown },
-  { id: 'temple', label: 'Temple Run', Icon: Zap },
-  { id: 'smash', label: 'Corner Smash', Icon: Hammer },
 ];
 
 function HeroEmblemSvg() {
@@ -132,15 +122,26 @@ export function MainMenu({
   onPlayPrimary,
   onPlaySecondary,
   onPlayAuto,
+  onOpenTournament,
+  onOpenReplay,
+  replayMoveCount,
   onOpenSettings,
+  onOpenFlags,
+  onOpenThemes,
   onOpenHighScore,
   onOpenRules,
+  onOpenGuide,
+  onOpenDailyRewards,
   onToggleSound,
+  playerFlags,
+  showPlayerFlags,
+  activeThemeId,
+  rewardState,
 }: MainMenuProps) {
   let topTeamIdx = 0;
   let topWins = 0;
   let totalMatches = 0;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < stats.length; i++) {
     if (stats[i].wins > topWins) {
       topWins = stats[i].wins;
       topTeamIdx = i;
@@ -151,7 +152,7 @@ export function MainMenu({
   }
 
   const meta = GAME_META[hubGame];
-  const isBoardGame = hubGame === 'ludo' || hubGame === 'snakes';
+  const activeTheme = getBoardTheme(activeThemeId);
 
   return (
     <div
@@ -164,19 +165,78 @@ export function MainMenu({
       }}
     >
       {/* Top Utility Row */}
-      <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5" aria-hidden="true">
-          {CSSCOL.map((c) => (
-            <span key={c} className="block h-2 w-6 rounded-full shadow-sm" style={{ backgroundColor: c }} />
-          ))}
+      <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-2 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <RippleButton
+            type="button"
+            onClick={onOpenFlags}
+            aria-label="Customize All-Player Country Flags"
+            title="Desh Jhanda & USA High-CPM Flags"
+            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-[#161e36]/90 px-2.5 text-[11px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a]"
+          >
+            <Flag className="h-3.5 w-3.5 text-[#ffd166]" aria-hidden="true" />
+            {showPlayerFlags ? (
+              <span className="flex items-center gap-1">
+                {playerFlags.slice(0, 4).map((code, idx) => (
+                  <CountryFlag key={`${code}-${idx}`} code={code} className="h-3 w-4.5" />
+                ))}
+              </span>
+            ) : (
+              <span className="text-[#aeb6d6]">Flags Off</span>
+            )}
+          </RippleButton>
+
+          <RippleButton
+            type="button"
+            onClick={onOpenThemes}
+            aria-label="Choose from 20 colorful themes"
+            title="20 High-CPM Colorful Themes & Trees"
+            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-[#161e36]/90 px-2.5 text-[11px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a]"
+          >
+            <Trees className="h-3.5 w-3.5 text-[#16c768]" aria-hidden="true" />
+            <span className="whitespace-nowrap">20 Themes</span>
+            <span
+              className="h-2.5 w-2.5 rounded-full border border-white/30"
+              style={{ backgroundColor: activeTheme.accentHex }}
+              aria-hidden="true"
+            />
+          </RippleButton>
+
+          <DailyBonusButton rewardState={rewardState} onClick={onOpenDailyRewards} />
+
+          <RippleButton
+            type="button"
+            onClick={onOpenReplay}
+            aria-label="Watch Last Game Replay"
+            title="Watch Last Game Replay"
+            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-[#161e36]/90 px-2.5 text-[11px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a]"
+          >
+            <Film className="h-3.5 w-3.5 text-[#19d3ff]" aria-hidden="true" />
+            <span className="whitespace-nowrap">Replay</span>
+            {replayMoveCount > 0 && (
+              <span className="text-[#ffd166] tabular-nums">· {replayMoveCount}</span>
+            )}
+          </RippleButton>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <PWAInstallButton compact />
+          <ShareWebLinkButton compact />
+          <RippleButton
+            type="button"
+            onClick={onOpenGuide}
+            aria-label="Interactive How to Play"
+            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-[#161e36]/90 px-2.5 text-[12px] font-bold text-[#dce4ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a] sm:px-3 sm:text-[13px]"
+          >
+            <HelpCircle className="h-4 w-4 text-[#19d3ff]" aria-hidden="true" />
+            <span className="whitespace-nowrap">How to Play</span>
+          </RippleButton>
+
           <RippleButton
             type="button"
             onClick={onOpenRules}
             aria-label="Game Rules"
-            className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-[#161e36]/90 px-3 text-[13px] font-bold text-[#dce4ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a]"
+            className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-white/12 bg-[#161e36]/90 px-2.5 text-[12px] font-bold text-[#dce4ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a] sm:px-3 sm:text-[13px]"
           >
             <BookOpen className="h-4 w-4 text-[#ffd166]" aria-hidden="true" />
             <span className="whitespace-nowrap">Rules</span>
@@ -186,7 +246,7 @@ export function MainMenu({
             type="button"
             onClick={onToggleSound}
             aria-label={soundOn ? 'Mute Sound' : 'Unmute Sound'}
-            className="grid h-10 w-10 cursor-pointer place-items-center rounded-xl border border-white/12 bg-[#161e36]/90 text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a]"
+            className="grid h-11 w-11 cursor-pointer place-items-center rounded-xl border border-white/12 bg-[#161e36]/90 text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#212b4a]"
           >
             {soundOn ? (
               <Volume2 className="h-4 w-4 text-[#ffd166]" aria-hidden="true" />
@@ -222,7 +282,7 @@ export function MainMenu({
           >
             <div className="lg:max-w-[420px]">
               <div className="text-[12px] font-bold tracking-wide text-[#aeb6d6]">
-                5-in-1 3D Game Hub
+                2-in-1 3D Board Hub
               </div>
               <h2 className="font-display m-0 mt-1 text-[22px] font-extrabold leading-tight text-balance text-[#eef1ff]">
                 {meta.highlightTitle}
@@ -232,41 +292,23 @@ export function MainMenu({
               </p>
             </div>
 
-            {isBoardGame ? (
-              <div className="flex items-center justify-between gap-4 rounded-2xl bg-[#111830] px-4 py-3 lg:min-w-[230px]">
-                <div className="flex items-center gap-2.5">
-                  <Trophy className="h-5 w-5 text-[#ffd166]" aria-hidden="true" />
-                  <div>
-                    <div className="text-[11px] font-semibold text-[#9aa6cc]">Top Team</div>
-                    <div className="text-[14px] font-extrabold text-[#eef1ff]">
-                      {topWins > 0 ? `${NAMES[topTeamIdx]} · ${topWins}W` : 'No matches yet'}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[11px] font-semibold text-[#9aa6cc]">Played</div>
-                  <div className="text-[15px] font-extrabold text-[#ffd166] tabular-nums">
-                    {totalMatches}
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-[#111830] px-4 py-3 lg:min-w-[230px]">
+              <div className="flex items-center gap-2.5">
+                <Trophy className="h-5 w-5 text-[#ffd166]" aria-hidden="true" />
+                <div>
+                  <div className="text-[11px] font-semibold text-[#9aa6cc]">Top Team</div>
+                  <div className="text-[14px] font-extrabold text-[#eef1ff]">
+                    {topWins > 0 ? `${NAMES[topTeamIdx]} · ${topWins}W` : 'No matches yet'}
                   </div>
                 </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-4 gap-2 lg:flex-1">
-                {NAMES.map((name, i) => (
-                  <div
-                    key={name}
-                    className="flex flex-col items-center gap-1 rounded-2xl bg-[#1e2847] px-2 py-2.5 shadow-[0_4px_10px_rgba(0,0,0,0.28)]"
-                  >
-                    <span
-                      className="h-3 w-3 rounded-full shadow-sm"
-                      style={{ backgroundColor: CSSCOL[i] }}
-                      aria-hidden="true"
-                    />
-                    <span className="text-[11px] font-bold text-[#eef1ff]">{name}</span>
-                  </div>
-                ))}
+              <div className="text-right">
+                <div className="text-[11px] font-semibold text-[#9aa6cc]">Played</div>
+                <div className="text-[15px] font-extrabold text-[#ffd166] tabular-nums">
+                  {totalMatches}
+                </div>
               </div>
-            )}
+            </div>
           </section>
 
           {/* Primary Menu Controls */}
@@ -274,11 +316,11 @@ export function MainMenu({
             aria-label="Main Menu Actions"
             className="mx-auto flex w-full max-w-[460px] flex-col gap-3 rounded-[28px] border border-white/12 bg-[#161e36]/94 p-4 shadow-[0_16px_42px_rgba(0,0,0,0.58)] sm:p-5 md:col-span-7 md:max-w-none lg:order-1 lg:p-6"
           >
-            {/* 5-Game Hub Selector */}
+            {/* 2-Game Hub Selector */}
             <div
               role="radiogroup"
               aria-label="Select 3D Game"
-              className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#111830] p-1.5 sm:grid-cols-5"
+              className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#111830] p-1.5"
             >
               {HUB_GAMES.map(({ id, label, Icon }) => {
                 const selected = hubGame === id;
@@ -289,9 +331,7 @@ export function MainMenu({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => onSelectHubGame(id)}
-                    className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-[12px] font-extrabold transition-colors sm:flex-col sm:gap-1 sm:py-2 sm:text-[12px] ${
-                      id === 'smash' ? 'col-span-2 sm:col-span-1' : ''
-                    }`}
+                    className="flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-extrabold transition-colors"
                     style={{
                       backgroundColor: selected ? '#212b4a' : 'transparent',
                       color: selected ? accent : '#aeb6d6',
@@ -321,79 +361,60 @@ export function MainMenu({
               <span className="whitespace-nowrap">{meta.playLabel}</span>
             </RippleButton>
 
-            {/* Game-specific Secondary Actions */}
-            {isBoardGame && (
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                <RippleButton
-                  type="button"
-                  onClick={onPlaySecondary}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#212b4a] px-3 text-[13px] font-extrabold text-[#ffd166] shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#2a365c]"
-                >
-                  <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">Multiplayer</span>
-                </RippleButton>
+            {/* Secondary Board Game Actions */}
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <RippleButton
+                type="button"
+                onClick={onPlaySecondary}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#212b4a] px-3 text-[13px] font-extrabold text-[#ffd166] shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#2a365c]"
+              >
+                <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">Multiplayer</span>
+              </RippleButton>
 
-                <RippleButton
-                  type="button"
-                  onClick={onPlayAuto}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#212b4a] px-3 text-[13px] font-extrabold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#2a365c]"
-                >
-                  <Bot className="h-4 w-4 shrink-0 text-[#aeb6d6]" aria-hidden="true" />
-                  <span className="whitespace-nowrap">Watch AI</span>
-                </RippleButton>
+              <RippleButton
+                type="button"
+                onClick={onPlayAuto}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#212b4a] px-3 text-[13px] font-extrabold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#2a365c]"
+              >
+                <Bot className="h-4 w-4 shrink-0 text-[#aeb6d6]" aria-hidden="true" />
+                <span className="whitespace-nowrap">Watch AI</span>
+              </RippleButton>
 
-                <RippleButton
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#1b2440] px-3 text-[13px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.28)] hover:bg-[#253054]"
-                >
-                  <Settings className="h-4 w-4 shrink-0 text-[#19d3ff]" aria-hidden="true" />
-                  <span className="whitespace-nowrap">Settings</span>
-                </RippleButton>
+              <RippleButton
+                type="button"
+                onClick={onOpenSettings}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#1b2440] px-3 text-[13px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.28)] hover:bg-[#253054]"
+              >
+                <Settings className="h-4 w-4 shrink-0 text-[#19d3ff]" aria-hidden="true" />
+                <span className="whitespace-nowrap">Settings</span>
+              </RippleButton>
 
+              <RippleButton
+                type="button"
+                onClick={onOpenHighScore}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#1b2440] px-3 text-[13px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.28)] hover:bg-[#253054]"
+              >
+                <BarChart3 className="h-4 w-4 shrink-0 text-[#16c768]" aria-hidden="true" />
+                <span className="whitespace-nowrap">
+                  High Score{totalMatches > 0 ? ` · ${topWins}` : ''}
+                </span>
+              </RippleButton>
+
+              {hubGame === 'ludo' && (
                 <RippleButton
                   type="button"
-                  onClick={onOpenHighScore}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#1b2440] px-3 text-[13px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.28)] hover:bg-[#253054]"
+                  onClick={onOpenTournament}
+                  className="col-span-2 flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#ffd166]/35 bg-[#212b4a] px-4 text-[13px] font-extrabold text-[#eef1ff] shadow-[0_4px_14px_rgba(0,0,0,0.34)] hover:bg-[#2a365c] lg:col-span-4"
                 >
-                  <BarChart3 className="h-4 w-4 shrink-0 text-[#16c768]" aria-hidden="true" />
-                  <span className="whitespace-nowrap">
-                    High Score{totalMatches > 0 ? ` · ${topWins}` : ''}
+                  <Trophy className="h-4 w-4 shrink-0 text-[#ffd166]" aria-hidden="true" />
+                  <span className="whitespace-nowrap">4-Player Bracket Tournament</span>
+                  <span className="hidden text-[11px] font-semibold text-[#aeb6d6] sm:inline">
+                    · Semifinals → Grand Final
                   </span>
                 </RippleButton>
-              </div>
-            )}
-
-            {hubGame === 'chess' && (
-              <div className="grid grid-cols-3 gap-2.5">
-                <RippleButton
-                  type="button"
-                  onClick={onPlaySecondary}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#212b4a] px-3 text-[13px] font-extrabold text-[#ffd166] shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#2a365c]"
-                >
-                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">2P Pass &amp; Play</span>
-                </RippleButton>
-
-                <RippleButton
-                  type="button"
-                  onClick={onPlayAuto}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#212b4a] px-3 text-[13px] font-extrabold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.3)] hover:bg-[#2a365c]"
-                >
-                  <Bot className="h-4 w-4 shrink-0 text-[#aeb6d6]" aria-hidden="true" />
-                  <span className="whitespace-nowrap">Watch AI</span>
-                </RippleButton>
-
-                <RippleButton
-                  type="button"
-                  onClick={onOpenRules}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#1b2440] px-3 text-[13px] font-bold text-[#eef1ff] shadow-[0_4px_12px_rgba(0,0,0,0.28)] hover:bg-[#253054]"
-                >
-                  <BookOpen className="h-4 w-4 shrink-0 text-[#19d3ff]" aria-hidden="true" />
-                  <span className="whitespace-nowrap">Rules</span>
-                </RippleButton>
-              </div>
-            )}
+              )}
+            </div>
           </section>
         </div>
       </main>

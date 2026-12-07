@@ -1,7 +1,15 @@
+import {
+  CaptureTauntContext,
+  SelectedCaptureTaunt,
+  TauntMode,
+  TauntTone,
+  pickContextCaptureTaunt,
+} from './captureTaunts';
 import { NAMES_EN, NAMES_HI } from './constants';
 
 export type VoiceLang = 'off' | 'hi' | 'en';
 export type SfxPack = 'arcade' | 'crystal' | 'retro';
+export type { CaptureTauntContext, SelectedCaptureTaunt, TauntMode };
 
 const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5] as const;
 
@@ -10,8 +18,12 @@ export class AudioController {
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private voices: SpeechSynthesisVoice[] = [];
+  private lastTauntId = '';
+  private lastTauntLang: 'hi' | 'en' = 'en';
+  private tauntSpeakUntil = 0;
   public soundOn = true;
   public voiceLang: VoiceLang = 'off';
+  public tauntMode: TauntMode = 'mix';
   public sfxPack: SfxPack = 'arcade';
   public volume = 0.85;
 
@@ -237,6 +249,35 @@ export class AudioController {
     this.scheduleTone(0.12, 190, 0.3, 'triangle', 0.08, 70);
   }
 
+  public playWhoosh() {
+    if (!this.soundOn) return;
+    this.scheduleNoise(0, 0.11, 1600, 1.4, 0.065);
+    this.scheduleTone(0, 320, 0.09, 'sine', 0.035, 140);
+  }
+
+  public playPunchHit(power = 1) {
+    if (!this.soundOn) return;
+    const p = Math.min(1.5, Math.max(0.6, power));
+    this.scheduleNoise(0, 0.09, 950 * p, 1.1, 0.11 * p);
+    this.scheduleTone(0, 165 * p, 0.12, 'triangle', 0.11 * p, 48);
+    this.scheduleTone(0.01, 310 * p, 0.07, 'square', 0.045 * p, 110);
+  }
+
+  public playFootstep(fast: boolean, stepIdx = 0) {
+    if (!this.soundOn) return;
+    const note = PENTA[stepIdx % PENTA.length];
+    if (fast) {
+      // Quick energetic sprint cadence + airy rush
+      this.scheduleNoise(0, 0.045, 1900, 1.5, 0.06);
+      this.scheduleTone(0, note * 1.12, 0.065, this.sfxPack === 'retro' ? 'square' : 'triangle', 0.065, note * 1.38);
+      this.scheduleTone(0.045, note * 1.35, 0.055, 'sine', 0.04, note * 1.6);
+    } else {
+      // Normal paidal footstep tap
+      this.scheduleNoise(0, 0.032, 950, 1.2, 0.045);
+      this.scheduleTone(0, note * 0.85, 0.07, this.sfxPack === 'retro' ? 'square' : 'triangle', 0.06, note * 0.98);
+    }
+  }
+
   public playReachHome() {
     if (!this.soundOn) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
@@ -305,22 +346,65 @@ export class AudioController {
     this.playReachHome();
   }
 
-  public say(hi: string, en: string) {
-    if (this.voiceLang === 'off' || !this.soundOn) return;
+  public playTauntStinger(tone: TauntTone) {
+    if (!this.soundOn) return;
+    this.unlock();
+    const wave: OscillatorType =
+      this.sfxPack === 'retro' ? 'square' : this.sfxPack === 'crystal' ? 'sine' : 'triangle';
+    if (tone === 'revenge') {
+      // Dramatic payback stab
+      this.scheduleTone(0, 392, 0.11, wave, 0.08, 349.23);
+      this.scheduleTone(0.09, 523.25, 0.16, wave, 0.09, 587.33);
+    } else if (tone === 'dramatic') {
+      // Shock sting
+      this.scheduleTone(0, 659.25, 0.09, wave, 0.075, 493.88);
+      this.scheduleTone(0.08, 440, 0.18, 'sawtooth', 0.055, 293.66);
+    } else if (tone === 'dominant') {
+      // Power flex chord
+      this.scheduleTone(0, 523.25, 0.1, wave, 0.075);
+      this.scheduleTone(0.07, 659.25, 0.11, wave, 0.075);
+      this.scheduleTone(0.14, 783.99, 0.18, wave, 0.08);
+    } else if (tone === 'cheeky') {
+      // Playful cheeky bounce
+      this.scheduleTone(0, 587.33, 0.08, wave, 0.07, 783.99);
+      this.scheduleTone(0.08, 659.25, 0.09, wave, 0.07, 523.25);
+      this.scheduleTone(0.16, 880, 0.13, 'sine', 0.065);
+    } else {
+      // Playful arcade chirp
+      this.scheduleTone(0, 523.25, 0.08, wave, 0.07, 659.25);
+      this.scheduleTone(0.08, 783.99, 0.14, wave, 0.07, 987.77);
+    }
+  }
+
+  private speakText(
+    txt: string,
+    langCode: 'hi' | 'en',
+    opts?: { rate?: number; pitch?: number; isTaunt?: boolean },
+  ) {
     try {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-      const txt = this.voiceLang === 'hi' ? hi : en;
-      const lang = this.voiceLang === 'hi' ? 'hi-IN' : 'en-IN';
       const u = new SpeechSynthesisUtterance(txt);
-      u.lang = lang;
-      u.rate = 1.05;
-      u.volume = 1;
+      u.lang = langCode === 'hi' ? 'hi-IN' : 'en-IN';
+      u.rate = opts?.rate ?? 1.05;
+      u.pitch = opts?.pitch ?? 1.0;
+      u.volume = Math.min(1, Math.max(0.2, this.volume));
       if (!this.voices.length) this.loadVoices();
-      const prefix = this.voiceLang === 'hi' ? 'hi' : 'en';
+      const prefix = langCode === 'hi' ? 'hi' : 'en';
       const v = this.voices.find(
         (x) => x.lang && x.lang.replace('_', '-').toLowerCase().startsWith(prefix),
       );
       if (v) u.voice = v;
+      if (opts?.isTaunt) {
+        this.tauntSpeakUntil = performance.now() + 3400;
+        u.onend = () => {
+          this.tauntSpeakUntil = 0;
+        };
+        u.onerror = () => {
+          this.tauntSpeakUntil = 0;
+        };
+      } else {
+        this.tauntSpeakUntil = 0;
+      }
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     } catch {
@@ -328,7 +412,117 @@ export class AudioController {
     }
   }
 
+  private resolveTauntLang(): 'hi' | 'en' | null {
+    if (this.tauntMode === 'off') return null;
+    if (this.tauntMode === 'hi') return 'hi';
+    if (this.tauntMode === 'en') return 'en';
+    if (this.voiceLang === 'hi' || this.voiceLang === 'en') {
+      return this.voiceLang;
+    }
+    const next: 'hi' | 'en' = this.lastTauntLang === 'hi' ? 'en' : 'hi';
+    this.lastTauntLang = next;
+    return next;
+  }
+
+  public playCaptureTaunt(ctx: CaptureTauntContext): SelectedCaptureTaunt | null {
+    const lang = this.resolveTauntLang();
+    if (!lang) return null;
+
+    const { id, taunt } = pickContextCaptureTaunt(ctx, lang, this.lastTauntId);
+    this.lastTauntId = id;
+
+    if (!this.soundOn) return taunt;
+
+    this.playTauntStinger(taunt.tone);
+
+    const pitchByTone: Record<TauntTone, number> = {
+      cheeky: 1.12,
+      playful: 1.08,
+      dominant: 1.03,
+      dramatic: 0.96,
+      revenge: 0.94,
+    };
+    const rateByTone: Record<TauntTone, number> = {
+      cheeky: 1.08,
+      playful: 1.07,
+      dominant: 1.05,
+      dramatic: 1.02,
+      revenge: 1.01,
+    };
+
+    this.speakText(taunt.spokenText, lang, {
+      pitch: pitchByTone[taunt.tone],
+      rate: rateByTone[taunt.tone],
+      isTaunt: true,
+    });
+
+    return taunt;
+  }
+
+  public playTestTaunt(): SelectedCaptureTaunt | null {
+    const wasSound = this.soundOn;
+    const wasMode = this.tauntMode;
+    this.soundOn = true;
+    if (this.tauntMode === 'off') {
+      this.tauntMode = 'mix';
+    }
+    const sampleContexts: CaptureTauntContext[] = [
+      {
+        attackerPlayer: 0,
+        defenderPlayer: 3,
+        attackerIsAi: false,
+        defenderIsAi: true,
+        victimProgress: 42,
+        multiCount: 1,
+        roll: 6,
+        isRevenge: false,
+        attackerCaptureCount: 1,
+        matchCaptureCount: 2,
+        attackerHomeCount: 1,
+      },
+      {
+        attackerPlayer: 1,
+        defenderPlayer: 0,
+        attackerIsAi: true,
+        defenderIsAi: false,
+        victimProgress: 24,
+        multiCount: 1,
+        roll: 4,
+        isRevenge: true,
+        attackerCaptureCount: 2,
+        matchCaptureCount: 3,
+        attackerHomeCount: 0,
+      },
+    ];
+    const sample = sampleContexts[Math.floor(Math.random() * sampleContexts.length)];
+    const result = this.playCaptureTaunt(sample);
+    this.soundOn = wasSound;
+    this.tauntMode = wasMode;
+    return result;
+  }
+
+  public setTauntMode(mode: TauntMode) {
+    this.tauntMode = mode;
+    if (mode === 'off') {
+      this.tauntSpeakUntil = 0;
+    }
+  }
+
+  public say(hi: string, en: string, options?: { skipIfTauntPlaying?: boolean }) {
+    if (this.voiceLang === 'off' || !this.soundOn) return;
+    if (
+      options?.skipIfTauntPlaying &&
+      (performance.now() < this.tauntSpeakUntil || window.speechSynthesis?.speaking)
+    ) {
+      return;
+    }
+    const langCode: 'hi' | 'en' = this.voiceLang === 'hi' ? 'hi' : 'en';
+    const txt = langCode === 'hi' ? hi : en;
+    this.speakText(txt, langCode, { rate: 1.05, pitch: 1.0 });
+  }
+
   public stopSpeech() {
+    this.tauntSpeakUntil = 0;
     try {
       window.speechSynthesis?.cancel();
     } catch {

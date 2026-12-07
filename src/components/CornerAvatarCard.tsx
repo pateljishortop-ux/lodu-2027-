@@ -1,5 +1,7 @@
+import { CountryFlag } from './CountryFlag';
 import { RippleButton } from './MaterialPrimitives';
 import { CSSCOL, NAMES } from '../game/constants';
+import { COUNTRY_BY_CODE, CountryCode } from '../game/countryFlags';
 import { GameMode, PlayerMode, TeamTokenInfo } from '../game/ludoEngine';
 
 interface CornerAvatarCardProps {
@@ -11,14 +13,16 @@ interface CornerAvatarCardProps {
   isWinner: boolean;
   homeCount: number;
   tokens: TeamTokenInfo[];
+  countryFlag?: CountryCode;
   align: 'left' | 'right';
   onClick: () => void;
 }
 
-function MascotSvg({ player }: { player: number }) {
-  const fill = CSSCOL[player];
-  if (player === 0) {
-    // Red Team: Crowned Lion/Fox Mascot
+export function MascotSvg({ player }: { player: number }) {
+  const fill = CSSCOL[player] ?? CSSCOL[0];
+  const variant = player % 4;
+  if (variant === 0) {
+    // Crowned Lion/Fox Mascot
     return (
       <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
         <circle cx="24" cy="24" r="22" fill={fill} />
@@ -31,8 +35,8 @@ function MascotSvg({ player }: { player: number }) {
       </svg>
     );
   }
-  if (player === 1) {
-    // Green Team: Emerald Frog/Panda Mascot
+  if (variant === 1) {
+    // Emerald Frog/Panda Mascot
     return (
       <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
         <circle cx="24" cy="24" r="22" fill={fill} />
@@ -47,8 +51,8 @@ function MascotSvg({ player }: { player: number }) {
       </svg>
     );
   }
-  if (player === 2) {
-    // Yellow Team: Sunny Duck Mascot
+  if (variant === 2) {
+    // Sunny Duck Mascot
     return (
       <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
         <circle cx="24" cy="24" r="22" fill={fill} />
@@ -60,7 +64,7 @@ function MascotSvg({ player }: { player: number }) {
       </svg>
     );
   }
-  // Blue Team: Royal Penguin Mascot
+  // Royal Penguin Mascot
   return (
     <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
       <circle cx="24" cy="24" r="22" fill={fill} />
@@ -82,6 +86,7 @@ export function CornerAvatarCard({
   isWinner,
   homeCount,
   tokens,
+  countryFlag,
   align,
   onClick,
 }: CornerAvatarCardProps) {
@@ -89,6 +94,7 @@ export function CornerAvatarCard({
   const isOff = mode === 'off';
   const isSnakes = gameMode === 'snakes';
   const roleLabel = isOff ? 'Off' : autoAll || mode === 'ai' ? 'AI' : 'You';
+  const flagInfo = countryFlag ? COUNTRY_BY_CODE[countryFlag] : null;
   const progressText = isOff
     ? '—'
     : isSnakes
@@ -99,24 +105,47 @@ export function CornerAvatarCard({
         ? `Turn · ${homeCount}/4`
         : `${homeCount}/4`;
 
+  const showTurnRings = isTurn && !isOff;
+
   return (
-    <RippleButton
-      type="button"
-      disabled={isOff}
-      onClick={onClick}
-      aria-label={`${NAMES[player]} (${roleLabel}) - ${
-        isSnakes ? `Square ${homeCount} of 100` : `${homeCount} of 4 home`
-      }${isTurn ? ', active turn' : ''}`}
-      className={`pointer-events-auto flex min-h-[48px] w-[106px] cursor-pointer items-center gap-1.5 rounded-2xl px-2 py-1.5 transition-transform duration-150 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#ffd166] disabled:cursor-default disabled:opacity-40 sm:min-h-[56px] sm:w-[166px] sm:gap-2.5 sm:px-2.5 sm:py-2 ${
-        align === 'right' ? 'flex-row-reverse text-right' : 'text-left'
-      } ${isTurn ? 'scale-[1.03]' : ''}`}
-      style={{
-        backgroundColor: isTurn ? '#212b4a' : '#161e36EB',
-        boxShadow: isTurn
-          ? `0 8px 24px rgba(0,0,0,0.55), 0 0 0 2.5px ${pc}`
-          : '0 4px 14px rgba(0,0,0,0.42), 0 0 0 1px rgba(255,255,255,0.09)',
-      }}
-    >
+    <div className="relative shrink-0">
+      {showTurnRings && (
+        <>
+          <span
+            aria-hidden="true"
+            className="turn-ring-glow pointer-events-none absolute -inset-[3px] z-0 rounded-[19px]"
+            style={{
+              border: `1.5px solid ${pc}`,
+              boxShadow: `0 0 14px ${pc}99, 0 0 26px ${pc}47`,
+            }}
+          />
+          <span
+            aria-hidden="true"
+            className="turn-ring-wave pointer-events-none absolute -inset-[3px] z-0 rounded-[19px]"
+            style={{
+              border: `1.5px solid ${pc}`,
+              boxShadow: `0 0 12px ${pc}80`,
+            }}
+          />
+        </>
+      )}
+      <RippleButton
+        type="button"
+        disabled={isOff}
+        onClick={onClick}
+        aria-label={`${NAMES[player]}${flagInfo ? ` (${flagInfo.name})` : ''} (${roleLabel}) - ${
+          isSnakes ? `Square ${homeCount} of 100` : `${homeCount} of 4 home`
+        }${isTurn ? ', active turn' : ''}`}
+        className={`pointer-events-auto relative z-10 flex min-h-[48px] w-[106px] cursor-pointer items-center gap-1.5 rounded-2xl px-2 py-1.5 transition-transform duration-150 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#ffd166] disabled:cursor-default disabled:opacity-40 sm:min-h-[56px] sm:w-[166px] sm:gap-2.5 sm:px-2.5 sm:py-2 ${
+          align === 'right' ? 'flex-row-reverse text-right' : 'text-left'
+        } ${isTurn ? 'scale-[1.03]' : ''}`}
+        style={{
+          backgroundColor: isTurn ? '#212b4a' : '#161e36EB',
+          boxShadow: isTurn
+            ? `0 8px 24px rgba(0,0,0,0.55), 0 0 0 2.5px ${pc}`
+            : '0 4px 14px rgba(0,0,0,0.42), 0 0 0 1px rgba(255,255,255,0.09)',
+        }}
+      >
       {/* Avatar Medallion */}
       <div
         className="relative h-8 w-8 shrink-0 rounded-full p-0.5 sm:h-11 sm:w-11"
@@ -134,6 +163,7 @@ export function CornerAvatarCard({
             align === 'right' ? 'flex-row-reverse' : ''
           }`}
         >
+          {countryFlag && <CountryFlag code={countryFlag} className="h-3 w-4.5 sm:h-3.5 sm:w-5" />}
           <span className="truncate text-[12px] font-extrabold leading-tight text-[#eef1ff] sm:text-[13px]">
             {NAMES[player]}
           </span>
@@ -187,6 +217,7 @@ export function CornerAvatarCard({
           </span>
         </div>
       </div>
-    </RippleButton>
+      </RippleButton>
+    </div>
   );
 }

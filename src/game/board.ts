@@ -5,11 +5,14 @@ import {
   COLORS,
   CSSCOL,
   HOME,
+  MAX_PLAYERS,
   PATH,
   PIPS,
   START,
 } from './constants';
 import { MeshFactory } from './materials';
+import { ChaalColorMode } from './movementFx';
+import { BoardThemeDef } from './themes';
 
 function lightenHex(hex: string, mix = 0.25): string {
   const c = new THREE.Color(hex);
@@ -230,6 +233,8 @@ function makeStarShape(outerR: number, innerR: number): THREE.Shape {
 export interface BoardBundle {
   group: THREE.Group;
   glows: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
+  setExtraDocksVisible: (activePlayers: ReadonlyArray<boolean>) => void;
+  setTheme: (theme: BoardThemeDef) => void;
   dispose: () => void;
 }
 
@@ -242,10 +247,10 @@ export function createBoard(
   const ludoGroup = new THREE.Group();
   scene.add(ludoGroup);
 
-  // Clean studio ground floor
+  // Clean studio/meadow ground floor
   const groundGeo = new THREE.CircleGeometry(74, 64);
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x111830,
+    color: 0x13243b,
     roughness: 0.94,
     metalness: 0,
     envMapIntensity: 0.08,
@@ -274,7 +279,8 @@ export function createBoard(
 
   // Beveled rounded outer tray casing
   const outerTrayGeo = new RoundedBoxGeometry(17.5, 0.72, 17.5, 5, 0.42);
-  const outerTrayMat = mf.mat(0x1b2442, {
+  const outerTrayMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2442,
     roughness: 0.4,
     metalness: 0.14,
     envMapIntensity: 0.35,
@@ -284,11 +290,12 @@ export function createBoard(
   outerTray.receiveShadow = true;
   outerTray.castShadow = true;
   scene.add(outerTray);
-  disposables.push(outerTrayGeo);
+  disposables.push(outerTrayGeo, outerTrayMat);
 
   // Inner pearl-ivory beveled bezel beneath the playing surface
   const innerBezelGeo = new RoundedBoxGeometry(16.45, 0.5, 16.45, 4, 0.24);
-  const innerBezelMat = mf.mat(0xeaf0fc, {
+  const innerBezelMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf0fc,
     roughness: 0.45,
     metalness: 0.04,
     envMapIntensity: 0.24,
@@ -297,7 +304,7 @@ export function createBoard(
   innerBezel.position.y = -0.252;
   innerBezel.receiveShadow = true;
   scene.add(innerBezel);
-  disposables.push(innerBezelGeo);
+  disposables.push(innerBezelGeo, innerBezelMat);
 
   // High-resolution board top plane
   const boardTex = drawBoardTexture(maxAnisotropy);
@@ -332,7 +339,7 @@ export function createBoard(
     scene.add(stud);
   });
 
-  // 16 raised 3D home pad plinth rings around the starting positions
+  // 16 raised 3D home pad plinth rings around the classic corner positions
   const padRingGeo = new THREE.TorusGeometry(0.42, 0.028, 10, 28);
   disposables.push(padRingGeo);
   for (let p = 0; p < 4; p++) {
@@ -345,6 +352,44 @@ export function createBoard(
       ring.receiveShadow = true;
       ludoGroup.add(ring);
     }
+  }
+
+  // Extra 6 perimeter 3D home dock platforms for players 4..9 (visible in 6P, 8P, 10P games)
+  const dockBaseGeo = new RoundedBoxGeometry(2.38, 0.38, 2.38, 4, 0.2);
+  const dockPadGeo = new RoundedBoxGeometry(2.08, 0.06, 2.08, 3, 0.12);
+  const dockPadMat = mf.mat(0xfafcff, { roughness: 0.42, metalness: 0.04, envMapIntensity: 0.2 });
+  disposables.push(dockBaseGeo, dockPadGeo);
+  const extraDockGroups: THREE.Group[] = [];
+  for (let p = 4; p < MAX_PLAYERS; p++) {
+    const cells = BASE_CELLS[p];
+    const cx = (cells[0][0] + cells[3][0]) * 0.5 - 7;
+    const cz = (cells[0][1] + cells[3][1]) * 0.5 - 7;
+    const dockGroup = new THREE.Group();
+    dockGroup.visible = false;
+
+    const frameMat = mf.mat(COLORS[p], { roughness: 0.34, metalness: 0.12, envMapIntensity: 0.32 });
+    const dockBase = new THREE.Mesh(dockBaseGeo, frameMat);
+    dockBase.position.set(cx, -0.21, cz);
+    dockBase.castShadow = true;
+    dockBase.receiveShadow = true;
+    dockGroup.add(dockBase);
+
+    const dockTop = new THREE.Mesh(dockPadGeo, dockPadMat);
+    dockTop.position.set(cx, -0.02, cz);
+    dockTop.receiveShadow = true;
+    dockGroup.add(dockTop);
+
+    for (let i = 0; i < 4; i++) {
+      const sc2 = cells[i];
+      const ring = new THREE.Mesh(padRingGeo, frameMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(sc2[0] - 7, 0.014, sc2[1] - 7);
+      ring.receiveShadow = true;
+      dockGroup.add(ring);
+    }
+
+    ludoGroup.add(dockGroup);
+    extraDockGroups.push(dockGroup);
   }
 
   // 4 embossed 3D golden safe-star emblems on safe tiles
@@ -377,15 +422,21 @@ export function createBoard(
   ludoGroup.add(crown);
   disposables.push(crownGeo);
 
-  // Active turn quadrant glow planes
-  const glowCoords: Array<[number, number]> = [
-    [-4.5, -4.5],
-    [4.5, -4.5],
-    [4.5, 4.5],
-    [-4.5, 4.5],
+  // Active turn quadrant / perimeter glow planes
+  const glowCoords: Array<[number, number, number]> = [
+    [-4.5, -4.5, 6],
+    [4.5, -4.5, 6],
+    [4.5, 4.5, 6],
+    [-4.5, 4.5, 6],
+    [0, -9.55, 2.3],
+    [9.55, 0, 2.3],
+    [0, 9.55, 2.3],
+    [-9.55, 0, 2.3],
+    [9.55, -5.0, 2.3],
+    [-9.55, 5.0, 2.3],
   ];
-  const glowGeo = new THREE.PlaneGeometry(6, 6);
-  const glows = glowCoords.map((xz, i) => {
+  const glowGeo = new THREE.PlaneGeometry(1, 1);
+  const glows = glowCoords.map(([gx, gz, gsize], i) => {
     const m = new THREE.Mesh(
       glowGeo,
       new THREE.MeshBasicMaterial({
@@ -396,7 +447,8 @@ export function createBoard(
       }),
     );
     m.rotation.x = -Math.PI / 2;
-    m.position.set(xz[0], 0.014, xz[1]);
+    m.position.set(gx, 0.016, gz);
+    m.scale.set(gsize, gsize, 1);
     ludoGroup.add(m);
     return m;
   });
@@ -404,8 +456,22 @@ export function createBoard(
   return {
     group: ludoGroup,
     glows,
+    setExtraDocksVisible: (activePlayers: ReadonlyArray<boolean>) => {
+      extraDockGroups.forEach((dg, idx) => {
+        dg.visible = Boolean(activePlayers[idx + 4]);
+      });
+    },
+    setTheme: (theme: BoardThemeDef) => {
+      groundMat.color.setHex(theme.groundHex);
+      outerTrayMat.color.setHex(theme.outerTrayHex);
+      innerBezelMat.color.setHex(theme.innerBezelHex);
+    },
     dispose: () => {
       scene.remove(ludoGroup);
+      scene.remove(ground);
+      scene.remove(contactPlane);
+      scene.remove(outerTray);
+      scene.remove(innerBezel);
       disposables.forEach((d) => d.dispose());
       glowGeo.dispose();
       glows.forEach((g) => g.material.dispose());
@@ -533,12 +599,20 @@ interface TileState {
   strong: boolean;
 }
 
+const _hlColor = new THREE.Color();
+
 export class PathHighlighter {
   private readonly tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
   private readonly ringGeo = new THREE.RingGeometry(0.32, 0.45, 32);
+  private readonly auraRingGeo = new THREE.RingGeometry(0.42, 0.54, 32);
   private readonly tiles: TileState[] = [];
   private readonly ringMesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private readonly auraRingMesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private readonly ringT = { target: 0, op: 0, wait: 0 };
+
+  private colorMode: ChaalColorMode = 'rainbow';
+  private advanceEnabled = true;
+  private teamColorHex = 0x19d3ff;
 
   constructor(scene: THREE.Scene) {
     const HLCOL = 0x19d3ff;
@@ -573,15 +647,47 @@ export class PathHighlighter {
     this.ringMesh.position.y = 0.032;
     this.ringMesh.visible = false;
     scene.add(this.ringMesh);
+
+    this.auraRingMesh = new THREE.Mesh(
+      this.auraRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xff70d9,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.auraRingMesh.rotation.x = -Math.PI / 2;
+    this.auraRingMesh.position.y = 0.036;
+    this.auraRingMesh.visible = false;
+    scene.add(this.auraRingMesh);
   }
 
-  public lightCells(list: THREE.Vector3[], kind: 'preview' | 'trail', ringAtEnd: boolean) {
+  public setStyle(colorMode: ChaalColorMode, advanceEnabled: boolean, teamColorHex?: number) {
+    this.colorMode = colorMode;
+    this.advanceEnabled = advanceEnabled;
+    if (typeof teamColorHex === 'number') {
+      this.teamColorHex = teamColorHex;
+    }
+  }
+
+  public lightCells(
+    list: THREE.Vector3[],
+    kind: 'preview' | 'trail',
+    ringAtEnd: boolean,
+    teamColorHex?: number,
+  ) {
+    if (typeof teamColorHex === 'number') {
+      this.teamColorHex = teamColorHex;
+    }
     for (let i = 0; i < this.tiles.length; i++) {
       const t = this.tiles[i];
       if (i < list.length) {
         t.mesh.position.set(list[i].x, 0.022, list[i].z);
         t.target = 1;
-        t.wait = kind === 'trail' ? i * 0.09 : 0;
+        t.wait = kind === 'trail' ? i * 0.08 : 0;
         t.strong = i === list.length - 1;
       } else {
         t.target = 0;
@@ -590,8 +696,9 @@ export class PathHighlighter {
     if (ringAtEnd && list.length) {
       const e = list[list.length - 1];
       this.ringMesh.position.set(e.x, 0.032, e.z);
+      this.auraRingMesh.position.set(e.x, 0.036, e.z);
       this.ringT.target = 1;
-      this.ringT.wait = kind === 'trail' ? list.length * 0.09 : 0;
+      this.ringT.wait = kind === 'trail' ? list.length * 0.08 : 0;
     } else {
       this.ringT.target = 0;
     }
@@ -617,18 +724,34 @@ export class PathHighlighter {
     this.ringT.wait = 0;
     this.ringMesh.visible = false;
     this.ringMesh.material.opacity = 0;
+    this.auraRingMesh.visible = false;
+    this.auraRingMesh.material.opacity = 0;
   }
 
   public update(dt: number, time: number) {
-    this.tiles.forEach((t) => {
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
       if (t.target > 0 && t.wait > 0) {
         t.wait -= dt;
       } else {
         t.op += (t.target - t.op) * (1 - Math.exp(-dt * (t.target ? 16 : 7)));
       }
       t.mesh.visible = t.op > 0.02;
-      t.mesh.material.opacity = t.op * (t.strong ? 0.82 : 0.58) * (0.88 + 0.12 * Math.sin(time * 7));
-    });
+      if (t.mesh.visible) {
+        if (this.colorMode === 'rainbow') {
+          _hlColor.setHSL((time * 0.58 + i * 0.13) % 1, 0.96, t.strong ? 0.66 : 0.58);
+          t.mesh.material.color.copy(_hlColor);
+        } else if (this.colorMode === 'team') {
+          t.mesh.material.color.setHex(this.teamColorHex);
+        } else {
+          t.mesh.material.color.setHex(0x19d3ff);
+        }
+        const wave = this.advanceEnabled
+          ? 0.85 + 0.15 * Math.sin(time * 8 - i * 0.7)
+          : 0.88 + 0.12 * Math.sin(time * 7);
+        t.mesh.material.opacity = t.op * (t.strong ? 0.86 : 0.62) * wave;
+      }
+    }
 
     if (this.ringT.target > 0 && this.ringT.wait > 0) {
       this.ringT.wait -= dt;
@@ -637,14 +760,42 @@ export class PathHighlighter {
         (this.ringT.target - this.ringT.op) * (1 - Math.exp(-dt * (this.ringT.target ? 16 : 7)));
     }
     this.ringMesh.visible = this.ringT.op > 0.02;
-    this.ringMesh.material.opacity = this.ringT.op * 0.95;
-    this.ringMesh.scale.setScalar(1 + 0.08 * Math.sin(time * 7));
+    if (this.ringMesh.visible) {
+      if (this.colorMode === 'rainbow') {
+        _hlColor.setHSL((time * 0.75) % 1, 0.98, 0.68);
+        this.ringMesh.material.color.copy(_hlColor);
+      } else if (this.colorMode === 'team') {
+        this.ringMesh.material.color.setHex(this.teamColorHex);
+      } else {
+        this.ringMesh.material.color.setHex(0xffffff);
+      }
+      this.ringMesh.material.opacity = this.ringT.op * 0.96;
+      this.ringMesh.scale.setScalar(1 + 0.09 * Math.sin(time * 7.5));
+    }
+
+    const showAura = this.advanceEnabled && this.ringT.op > 0.03;
+    this.auraRingMesh.visible = showAura;
+    if (showAura) {
+      const pulse = (time * 1.35) % 1;
+      if (this.colorMode === 'rainbow') {
+        _hlColor.setHSL((time * 0.75 + 0.38) % 1, 0.96, 0.62);
+        this.auraRingMesh.material.color.copy(_hlColor);
+      } else if (this.colorMode === 'team') {
+        this.auraRingMesh.material.color.setHex(this.teamColorHex);
+      } else {
+        this.auraRingMesh.material.color.setHex(0x19d3ff);
+      }
+      this.auraRingMesh.scale.setScalar(0.95 + pulse * 0.55);
+      this.auraRingMesh.material.opacity = this.ringT.op * (1 - pulse) * 0.75;
+    }
   }
 
   public dispose() {
     this.tileGeo.dispose();
     this.ringGeo.dispose();
+    this.auraRingGeo.dispose();
     this.tiles.forEach((t) => t.mesh.material.dispose());
     this.ringMesh.material.dispose();
+    this.auraRingMesh.material.dispose();
   }
 }

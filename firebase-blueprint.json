@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "Player Profile & Synced Game State",
+      "description": "Stores a player's preferences, country flags, team win/match totals, and arcade high scores with offline-first persistence.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown on synced profile card.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "playerFlags": {
+          "type": "array",
+          "description": "4-element list of ISO 2-letter CountryCodes assigned to teams 1-4."
+        },
+        "showPlayerFlags": {
+          "type": "boolean",
+          "description": "Whether 3D and HUD country flags are visible."
+        },
+        "teamWins": {
+          "type": "array",
+          "description": "4-element integer array of team wins."
+        },
+        "teamGames": {
+          "type": "array",
+          "description": "4-element integer array of total matches played."
+        },
+        "templeBestScore": {
+          "type": "integer",
+          "description": "Personal best score in Temple Run 3D."
+        },
+        "smashBestScore": {
+          "type": "integer",
+          "description": "Personal best score in Corner Smash Puzzle."
+        },
+        "chessWins": {
+          "type": "integer",
+          "description": "Total wins in 3D Chess."
+        },
+        "accent": {
+          "type": "string",
+          "description": "Hex theme accent color.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "hudStyle": {
+          "type": "string",
+          "description": "Preferred HUD layout style.",
+          "enum": ["minimal", "classic"]
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Total coin balance earned from daily rewards."
+        },
+        "dailyStreak": {
+          "type": "integer",
+          "description": "Current daily reward streak step index."
+        },
+        "lastDailyClaimAt": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp of last 24-hour daily reward claim."
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "Bounded allowlisted list of unlocked 3D character skin IDs."
+        },
+        "equippedSkin": {
+          "type": "string",
+          "description": "Currently equipped 3D character skin ID.",
+          "enum": [
+            "classic",
+            "royal_gold",
+            "cyber_neon",
+            "emerald_dragon",
+            "crimson_samurai",
+            "cosmic_prism"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "playerFlags",
+        "showPlayerFlags",
+        "teamWins",
+        "teamGames",
+        "templeBestScore",
+        "smashBestScore",
+        "chessWins",
+        "accent",
+        "hudStyle",
+        "coins",
+        "dailyStreak",
+        "lastDailyClaimAt",
+        "unlockedSkins",
+        "equippedSkin",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchRecord": {
+      "title": "Match Record",
+      "description": "Immutable record of a completed match across any of the 5 games.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who recorded the match.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "game": {
+          "type": "string",
+          "description": "Game mode played.",
+          "enum": ["ludo", "snakes", "chess", "temple", "smash"]
+        },
+        "winner": {
+          "type": "string",
+          "description": "Winning team or outcome label.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "score": {
+          "type": "integer",
+          "description": "Match score or turns."
+        },
+        "countryCode": {
+          "type": "string",
+          "description": "Winner or hero country flag code.",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "game",
+        "winner",
+        "score",
+        "countryCode",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Owner-isolated player profile, country flags, stats, and preferences."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Immutable per-user history of completed matches across Ludo, Saap-Seedhi, Chess, Temple Run, and Corner Smash."
+    }
+  }
+}

@@ -60,8 +60,8 @@ export function squareToRowCol(sq: number): { row: number; col: number } {
  */
 export function squareToWorldXZ(sq: number, playerIdx = 0): [number, number] {
   if (sq <= 0) {
-    // Neat staging apron along the bottom-left edge below square 1..3
-    return [-6.48 + playerIdx * 0.72, 7.42];
+    // Neat staging apron along the bottom edge spanning up to 10 players
+    return [-6.48 + playerIdx * 1.44, 7.42];
   }
   const { row, col } = squareToRowCol(sq);
   const x = (col - 4.5) * SNAKE_CELL_SIZE;

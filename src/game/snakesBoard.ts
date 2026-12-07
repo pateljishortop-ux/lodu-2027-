@@ -167,13 +167,13 @@ function drawSnakesBoardTexture(maxAnisotropy: number): THREE.CanvasTexture {
     }
   }
 
-  // Staging apron dots along bottom-left below squares 1..3
-  for (let p = 0; p < 4; p++) {
+  // Staging apron dots along bottom edge for up to 10 players
+  for (let p = 0; p < 10; p++) {
     const [wx, wz] = squareToWorldXZ(0, p);
     const px = worldToPx(wx);
     const py = worldToPx(wz);
     g.beginPath();
-    g.arc(px, py, 26, 0, Math.PI * 2);
+    g.arc(px, py, 24, 0, Math.PI * 2);
     g.fillStyle = '#dde6f8';
     g.fill();
     g.lineWidth = 4;

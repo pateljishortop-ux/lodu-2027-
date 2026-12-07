@@ -1,0 +1,227 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidCountryCode(code) {
+      return code is string && code.size() == 2 &&
+        code in ['IN', 'US', 'GB', 'CA', 'AU', 'DE', 'CH', 'NO', 'AE', 'SG', 'JP', 'FR', 'BR'];
+    }
+
+    function isValidInt4List(arr) {
+      return arr is list && arr.size() == 4 &&
+        arr[0] is int && arr[0] >= 0 && arr[0] <= 1000000 &&
+        arr[1] is int && arr[1] >= 0 && arr[1] <= 1000000 &&
+        arr[2] is int && arr[2] >= 0 && arr[2] <= 1000000 &&
+        arr[3] is int && arr[3] >= 0 && arr[3] <= 1000000;
+    }
+
+    function isValidSkinId(skin) {
+      return skin is string &&
+        skin in ['classic', 'royal_gold', 'cyber_neon', 'emerald_dragon', 'crimson_samurai', 'cosmic_prism'];
+    }
+
+    function isValidPlayerProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'playerFlags',
+          'showPlayerFlags',
+          'teamWins',
+          'teamGames',
+          'templeBestScore',
+          'smashBestScore',
+          'chessWins',
+          'accent',
+          'hudStyle',
+          'coins',
+          'dailyStreak',
+          'lastDailyClaimAt',
+          'unlockedSkins',
+          'equippedSkin',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'playerFlags',
+          'showPlayerFlags',
+          'teamWins',
+          'teamGames',
+          'templeBestScore',
+          'smashBestScore',
+          'chessWins',
+          'accent',
+          'hudStyle',
+          'coins',
+          'dailyStreak',
+          'lastDailyClaimAt',
+          'unlockedSkins',
+          'equippedSkin',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 80 &&
+        data.playerFlags is list &&
+        data.playerFlags.size() == 4 &&
+        isValidCountryCode(data.playerFlags[0]) &&
+        isValidCountryCode(data.playerFlags[1]) &&
+        isValidCountryCode(data.playerFlags[2]) &&
+        isValidCountryCode(data.playerFlags[3]) &&
+        data.showPlayerFlags is bool &&
+        isValidInt4List(data.teamWins) &&
+        isValidInt4List(data.teamGames) &&
+        data.templeBestScore is int &&
+        data.templeBestScore >= 0 &&
+        data.templeBestScore <= 100000000 &&
+        data.smashBestScore is int &&
+        data.smashBestScore >= 0 &&
+        data.smashBestScore <= 100000000 &&
+        data.chessWins is int &&
+        data.chessWins >= 0 &&
+        data.chessWins <= 1000000 &&
+        data.accent is string &&
+        data.accent.size() == 7 &&
+        data.accent.matches('^#[0-9a-fA-F]{6}$') &&
+        data.hudStyle is string &&
+        data.hudStyle in ['minimal', 'classic'] &&
+        data.coins is int &&
+        data.coins >= 0 &&
+        data.coins <= 10000000 &&
+        data.dailyStreak is int &&
+        data.dailyStreak >= 0 &&
+        data.dailyStreak <= 365 &&
+        data.lastDailyClaimAt is int &&
+        data.lastDailyClaimAt >= 0 &&
+        data.lastDailyClaimAt <= 9999999999999 &&
+        data.unlockedSkins is list &&
+        data.unlockedSkins.size() >= 1 &&
+        data.unlockedSkins.size() <= 10 &&
+        data.unlockedSkins[0] is string &&
+        data.unlockedSkins.hasOnly(['classic', 'royal_gold', 'cyber_neon', 'emerald_dragon', 'crimson_samurai', 'cosmic_prism']) &&
+        isValidSkinId(data.equippedSkin) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMatchRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'game',
+          'winner',
+          'score',
+          'countryCode',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'game',
+          'winner',
+          'score',
+          'countryCode',
+          'createdAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.game is string &&
+        data.game in ['ludo', 'snakes', 'chess', 'temple', 'smash'] &&
+        data.winner is string &&
+        data.winner.size() >= 1 &&
+        data.winner.size() <= 32 &&
+        data.score is int &&
+        data.score >= 0 &&
+        data.score <= 100000000 &&
+        isValidCountryCode(data.countryCode) &&
+        data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidPlayerProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidPlayerProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'playerFlags',
+          'showPlayerFlags',
+          'teamWins',
+          'teamGames',
+          'templeBestScore',
+          'smashBestScore',
+          'chessWins',
+          'accent',
+          'hudStyle',
+          'coins',
+          'dailyStreak',
+          'lastDailyClaimAt',
+          'unlockedSkins',
+          'equippedSkin',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+
+      match /matches/{matchId} {
+        allow get: if isValidId(userId) &&
+          isValidId(matchId) &&
+          isOwner(userId) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow list: if isValidId(userId) &&
+          isOwner(userId) &&
+          resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(matchId) &&
+          isVerifiedUser() &&
+          isOwner(userId) &&
+          isValidMatchRecord(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isVerifiedUser() && isOwner(userId);
+      }
+    }
+  }
+}
